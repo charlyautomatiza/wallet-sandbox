@@ -152,35 +152,8 @@ const initialState: TransferState = {
   ],
   selectedContact: null,
   amount: 0,
-  scheduledTransfers: [
-    // Ejemplo de transferencias programadas para demostración
-    {
-      id: "sched_1",
-      contactId: "1",
-      contactName: "Elyer Saitest",
-      amount: 25000,
-      reason: "Pago mensual",
-      comment: "Alquiler apartamento",
-      scheduledDate: "2025-07-30T10:00:00.000Z",
-      frequency: "monthly",
-      active: true,
-      createdAt: "2025-07-23T12:00:00.000Z",
-      nextExecution: "2025-07-30T10:00:00.000Z"
-    },
-    {
-      id: "sched_2", 
-      contactId: "3",
-      contactName: "María González",
-      amount: 10000,
-      reason: "Gastos compartidos",
-      comment: "Servicios del hogar",
-      scheduledDate: "2025-07-25T14:00:00.000Z",
-      frequency: "weekly",
-      active: true,
-      createdAt: "2025-07-22T15:30:00.000Z",
-      nextExecution: "2025-07-25T14:00:00.000Z"
-    }
-  ],
+  // The sandbox starts without scheduled transfers; users create them locally.
+  scheduledTransfers: [],
 }
 
 export const transferSlice = createSlice({

@@ -18,6 +18,7 @@ import {
   Clock,
 } from "lucide-react"
 import type { RootState } from "@/store/store"
+import { formatScheduledDate, formatScheduledFrequency } from "@/lib/scheduled-transfers"
 import Image from "next/image"
 import Link from "next/link"
 
@@ -60,16 +61,6 @@ export default function Home() {
   }
 
   const upcomingTransfers = getUpcomingTransfers()
-
-  const formatFrequency = (frequency: string) => {
-    switch (frequency) {
-      case 'once': return 'Una vez'
-      case 'daily': return 'Diario'
-      case 'weekly': return 'Semanal'  
-      case 'monthly': return 'Mensual'
-      default: return frequency
-    }
-  }
 
   const nextCard = () => {
     setCurrentCard((prev) => (prev + 1) % cards.length)
@@ -146,8 +137,7 @@ export default function Home() {
           </div>
 
           {/* Upcoming Scheduled Transfers */}
-          {upcomingTransfers.length > 0 && (
-            <div className="mb-8" data-testid="upcoming-transfers-section">
+          <div className="mb-8" data-testid="upcoming-transfers-section">
               <div className="flex items-center justify-between mb-4">
                 <h2 className="text-lg font-semibold text-gray-700" data-testid="upcoming-transfers-title">
                   Próximas transferencias
@@ -160,6 +150,9 @@ export default function Home() {
                   Ver todas
                 </Link>
               </div>
+              {upcomingTransfers.length === 0 && (
+                <p className="text-sm text-gray-600" data-testid="no-upcoming-transfers">No hay transferencias próximas.</p>
+              )}
               <div className="space-y-3" data-testid="upcoming-transfers-list">
                 {upcomingTransfers.map((transfer) => {
                   const scheduledDate = new Date(transfer.scheduledDate)
@@ -194,14 +187,11 @@ export default function Home() {
                             </span>
                             <div className="text-right">
                               <div className="text-sm text-gray-600">
-                                {scheduledDate.toLocaleDateString('es-ES', {
-                                  day: '2-digit',
-                                  month: '2-digit'
-                                })}
+                                {formatScheduledDate(transfer.scheduledDate, false)}
                               </div>
                               <div className="flex items-center text-xs text-gray-500">
                                 <Clock className="h-3 w-3 mr-1" />
-                                {formatFrequency(transfer.frequency)}
+                                {formatScheduledFrequency(transfer.frequency)}
                               </div>
                             </div>
                           </div>
@@ -211,8 +201,7 @@ export default function Home() {
                   )
                 })}
               </div>
-            </div>
-          )}
+          </div>
 
           {/* Features Grid */}
           <div className="grid grid-cols-4 gap-4 mb-8" data-testid="features-grid">

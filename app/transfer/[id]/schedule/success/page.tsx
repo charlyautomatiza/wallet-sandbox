@@ -4,6 +4,7 @@ import { CheckCircle, Home, Calendar } from "lucide-react"
 import Link from "next/link"
 import { useSelector } from "react-redux"
 import type { RootState } from "@/store/store"
+import { formatScheduledDate, formatScheduledFrequency } from "@/lib/scheduled-transfers"
 
 export default function ScheduleSuccess() {
   const selectedContact = useSelector((state: RootState) => state.transfer.selectedContact)
@@ -42,20 +43,13 @@ export default function ScheduleSuccess() {
                   <div className="flex justify-between">
                     <span className="text-gray-600">Fecha programada:</span>
                     <span className="font-semibold">
-                      {new Date(latestScheduled.scheduledDate).toLocaleDateString('es-ES', {
-                        day: '2-digit',
-                        month: '2-digit',
-                        year: 'numeric'
-                      })}
+                      {formatScheduledDate(latestScheduled.scheduledDate)}
                     </span>
                   </div>
                   <div className="flex justify-between">
                     <span className="text-gray-600">Frecuencia:</span>
                     <span className="font-semibold">
-                      {latestScheduled.frequency === 'once' && 'Una sola vez'}
-                      {latestScheduled.frequency === 'daily' && 'Diario'}
-                      {latestScheduled.frequency === 'weekly' && 'Semanal'}
-                      {latestScheduled.frequency === 'monthly' && 'Mensual'}
+                      {formatScheduledFrequency(latestScheduled.frequency)}
                     </span>
                   </div>
                   <div className="flex justify-between">

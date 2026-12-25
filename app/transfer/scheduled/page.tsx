@@ -1,17 +1,20 @@
 "use client"
 
-import { useState, useActionState } from "react"
+import { useState, useActionState, useEffect, useRef, startTransition } from "react"
 import { useSelector, useDispatch } from "react-redux"
 import { ArrowLeft, Calendar, Clock, Trash2, Edit3, AlertCircle } from "lucide-react"
 import type { RootState } from "@/store/store"
 import { cancelScheduledTransfer, updateScheduledTransfer } from "@/store/transferSlice"
-import { handleCancelScheduledTransfer, handleUpdateScheduledTransfer } from "@/app/actions"
+import { handleCancelScheduledTransfer, handleUpdateScheduledTransfer, type CancelScheduleActionResult, type UpdateScheduleActionResult } from "@/app/actions"
+import { formatScheduledDate, formatScheduledFrequency } from "@/lib/scheduled-transfers"
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog"
 import Link from "next/link"
 import type { ScheduledTransfer } from "@/store/transferSlice"
 
 export default function ScheduledTransfers() {
   const [selectedTransfer, setSelectedTransfer] = useState<ScheduledTransfer | null>(null)
   const [isEditing, setIsEditing] = useState(false)
+  const [transferToCancel, setTransferToCancel] = useState<ScheduledTransfer | null>(null)
   const [editForm, setEditForm] = useState({
     amount: "",
     scheduledDate: "",
@@ -24,32 +27,32 @@ export default function ScheduledTransfers() {
   const scheduledTransfers = useSelector((state: RootState) => state.transfer.scheduledTransfers)
   const activeTransfers = scheduledTransfers.filter(transfer => transfer.active)
 
-  const [cancelState, cancelAction, isCancelling] = useActionState(handleCancelScheduledTransfer, null)
-  const [updateState, updateAction, isUpdating] = useActionState(handleUpdateScheduledTransfer, null)
+  const [cancelState, cancelAction, isCancelling] = useActionState<CancelScheduleActionResult | null, FormData>(handleCancelScheduledTransfer, null)
+  const [updateState, updateAction, isUpdating] = useActionState<UpdateScheduleActionResult | null, FormData>(handleUpdateScheduledTransfer, null)
+  const handledCancel = useRef<CancelScheduleActionResult | null>(null)
+  const handledUpdate = useRef<UpdateScheduleActionResult | null>(null)
 
-  // Handle cancel success
-  if (cancelState?.success && !isCancelling && cancelState.data) {
-    dispatch(cancelScheduledTransfer(cancelState.data.transferId as string))
-    // Reset state
-    cancelState.success = false
-  }
+  useEffect(() => {
+    if (!cancelState?.success || isCancelling || handledCancel.current === cancelState) return
+    handledCancel.current = cancelState
+    dispatch(cancelScheduledTransfer(cancelState.data.transferId))
+  }, [cancelState, isCancelling, dispatch])
 
-  // Handle update success
-  if (updateState?.success && !isUpdating && updateState.data) {
+  useEffect(() => {
+    if (!updateState?.success || isUpdating || handledUpdate.current === updateState) return
+    handledUpdate.current = updateState
     dispatch(updateScheduledTransfer({
-      id: updateState.data.transferId as string,
-      updates: updateState.data.updates as any
+      id: updateState.data.transferId,
+      updates: updateState.data.updates
     }))
     setIsEditing(false)
     setSelectedTransfer(null)
-    // Reset state
-    updateState.success = false
-  }
+  }, [updateState, isUpdating, dispatch])
 
   const handleCancelTransfer = (transferId: string) => {
     const formData = new FormData()
     formData.append('transferId', transferId)
-    cancelAction(formData)
+    startTransition(() => cancelAction(formData))
   }
 
   const handleEditTransfer = (transfer: ScheduledTransfer) => {
@@ -75,17 +78,7 @@ export default function ScheduledTransfers() {
     formData.append('reason', editForm.reason)
     formData.append('comment', editForm.comment)
     
-    updateAction(formData)
-  }
-
-  const formatFrequency = (frequency: string) => {
-    switch (frequency) {
-      case 'once': return 'Una sola vez'
-      case 'daily': return 'Diario'
-      case 'weekly': return 'Semanal'
-      case 'monthly': return 'Mensual'
-      default: return frequency
-    }
+    startTransition(() => updateAction(formData))
   }
 
   const getUpcomingTransfers = () => {
@@ -145,7 +138,6 @@ export default function ScheduledTransfers() {
           <div className="space-y-4" data-testid="transfers-list">
             {activeTransfers.map((transfer) => {
               const isUpcoming = upcomingTransfers.includes(transfer)
-              const scheduledDate = new Date(transfer.scheduledDate)
               
               return (
                 <div
@@ -169,17 +161,11 @@ export default function ScheduledTransfers() {
                       <div className="space-y-1 text-sm text-gray-600">
                         <div className="flex items-center">
                           <Calendar className="h-4 w-4 mr-2" />
-                          {scheduledDate.toLocaleDateString('es-ES', {
-                            day: '2-digit',
-                            month: '2-digit',
-                            year: 'numeric',
-                            hour: '2-digit',
-                            minute: '2-digit'
-                          })}
+                          {formatScheduledDate(transfer.scheduledDate)}
                         </div>
                         <div className="flex items-center">
                           <Clock className="h-4 w-4 mr-2" />
-                          {formatFrequency(transfer.frequency)}
+                          {formatScheduledFrequency(transfer.frequency)}
                         </div>
                         <div>
                           <span className="font-medium">Motivo:</span> {transfer.reason}
@@ -202,7 +188,7 @@ export default function ScheduledTransfers() {
                         <Edit3 className="h-4 w-4" />
                       </button>
                       <button
-                        onClick={() => handleCancelTransfer(transfer.id)}
+                        onClick={() => setTransferToCancel(transfer)}
                         disabled={isCancelling}
                         className="p-2 text-red-600 hover:bg-red-50 rounded-lg disabled:opacity-50"
                         aria-label={`Cancelar transferencia a ${transfer.contactName}`}
@@ -217,6 +203,23 @@ export default function ScheduledTransfers() {
             })}
           </div>
         )}
+
+        <AlertDialog open={transferToCancel !== null} onOpenChange={open => { if (!open) setTransferToCancel(null) }}>
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>Cancelar transferencia programada</AlertDialogTitle>
+              <AlertDialogDescription>
+                ¿Cancelar la transferencia programada a {transferToCancel?.contactName}?
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel>Conservar transferencia</AlertDialogCancel>
+              <AlertDialogAction onClick={() => {
+                if (transferToCancel && !isCancelling) handleCancelTransfer(transferToCancel.id)
+              }}>Confirmar cancelación</AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
 
         {/* Edit Modal */}
         {isEditing && selectedTransfer && (
