@@ -11,7 +11,17 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
 import Link from "next/link"
 import type { ScheduledTransfer } from "@/store/transferSlice"
 
+const statusFilters = [
+  { value: "active", label: "Activas" },
+  { value: "cancelled", label: "Canceladas" },
+  { value: "all", label: "Todas" },
+] as const
+type StatusFilter = (typeof statusFilters)[number]["value"]
+
 export default function ScheduledTransfers() {
+  // US-301: cancellation is retained as local history, not an editable schedule.
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>("active")
+  const [dateFilter, setDateFilter] = useState("")
   const [selectedTransfer, setSelectedTransfer] = useState<ScheduledTransfer | null>(null)
   const [isEditing, setIsEditing] = useState(false)
   const [transferToCancel, setTransferToCancel] = useState<ScheduledTransfer | null>(null)
@@ -26,6 +36,12 @@ export default function ScheduledTransfers() {
   const dispatch = useDispatch()
   const scheduledTransfers = useSelector((state: RootState) => state.transfer.scheduledTransfers)
   const activeTransfers = scheduledTransfers.filter(transfer => transfer.active)
+  const visibleTransfers = scheduledTransfers.filter(transfer => {
+    if (statusFilter === "active" && !transfer.active) return false
+    if (statusFilter === "cancelled" && transfer.active) return false
+    return !dateFilter || transfer.scheduledDate.slice(0, 10) === dateFilter
+  })
+
 
   const [cancelState, cancelAction, isCancelling] = useActionState<CancelScheduleActionResult | null, FormData>(handleCancelScheduledTransfer, null)
   const [updateState, updateAction, isUpdating] = useActionState<UpdateScheduleActionResult | null, FormData>(handleUpdateScheduledTransfer, null)
@@ -120,12 +136,54 @@ export default function ScheduledTransfers() {
           </div>
         )}
 
+        <div className="space-y-3 mb-6" data-testid="scheduled-filters">
+          <div role="group" aria-label="Filtrar por estado" className="flex rounded-lg bg-gray-100 p-1">
+            {statusFilters.map(filter => (
+              <button
+                key={filter.value}
+                type="button"
+                aria-pressed={statusFilter === filter.value}
+                onClick={() => setStatusFilter(filter.value)}
+                className={`flex-1 py-2 rounded-lg text-sm ${statusFilter === filter.value ? "bg-white font-semibold shadow-sm" : "text-gray-700"}`}
+              >
+                {filter.label}
+              </button>
+            ))}
+          </div>
+          <div className="flex flex-wrap gap-2 items-end">
+            <div className="flex-1 min-w-[150px]">
+              <label htmlFor="scheduled-date-filter" className="block text-sm font-medium text-gray-700 mb-1">
+                Filtrar por fecha
+              </label>
+              <input
+                id="scheduled-date-filter"
+                type="date"
+                value={dateFilter}
+                onChange={event => setDateFilter(event.target.value)}
+                className="w-full border rounded-lg p-2 focus:ring-2 focus:ring-blue-500"
+              />
+            </div>
+            <button
+              type="button"
+              disabled={!dateFilter}
+              onClick={() => setDateFilter("")}
+              className="rounded-lg px-3 py-2 text-sm text-blue-600 disabled:opacity-50"
+            >
+              Quitar filtro de fecha
+            </button>
+          </div>
+        </div>
+
         {/* Transfers List */}
-        {activeTransfers.length === 0 ? (
+        {visibleTransfers.length === 0 ? (
           <div className="text-center py-12" data-testid="empty-state">
             <Calendar className="h-16 w-16 text-gray-300 mx-auto mb-4" />
-            <h3 className="text-lg font-semibold text-gray-900 mb-2">No tienes transferencias programadas</h3>
-            <p className="text-gray-600 mb-6">Programa tu primera transferencia para automatizar tus pagos.</p>
+            <h3 className="text-lg font-semibold text-gray-900 mb-2">
+              {statusFilter === "active" && !dateFilter ? "No tienes transferencias programadas" : "Sin transferencias para estos filtros"}
+            </h3>
+            <p className="text-gray-600 mb-6">
+              {statusFilter === "active" && !dateFilter ? "Programa una transferencia para automatizar tus pagos." : "Selecciona otro estado o fecha para consultar el historial."}
+            </p>
             <Link 
               href="/transfer"
               className="bg-blue-600 text-white px-6 py-3 rounded-lg font-semibold"
@@ -136,7 +194,7 @@ export default function ScheduledTransfers() {
           </div>
         ) : (
           <div className="space-y-4" data-testid="transfers-list">
-            {activeTransfers.map((transfer) => {
+            {visibleTransfers.map((transfer) => {
               const isUpcoming = upcomingTransfers.includes(transfer)
               
               return (
@@ -147,11 +205,21 @@ export default function ScheduledTransfers() {
                 >
                   <div className="flex items-start justify-between mb-3">
                     <div className="flex-1">
-                      <div className="flex items-center mb-1">
+                      <div className="flex flex-wrap items-center gap-2 mb-1">
                         <h3 className="font-semibold text-gray-900">{transfer.contactName}</h3>
                         {isUpcoming && (
-                          <span className="ml-2 px-2 py-1 bg-blue-600 text-white text-xs rounded-full">
+                          <span className="px-2 py-1 bg-blue-600 text-white text-xs rounded-full">
                             Próxima
+                          </span>
+                        )}
+                        {transfer.active && !isUpcoming && (
+                          <span className="px-2 py-1 rounded-full bg-gray-100 text-gray-700 text-xs">
+                            Activa
+                          </span>
+                        )}
+                        {!transfer.active && (
+                          <span className="px-2 py-1 rounded-full bg-gray-100 text-gray-700 text-xs">
+                            Cancelada
                           </span>
                         )}
                       </div>
@@ -178,25 +246,27 @@ export default function ScheduledTransfers() {
                       </div>
                     </div>
                     
-                    <div className="flex flex-col space-y-2 ml-4">
-                      <button
-                        onClick={() => handleEditTransfer(transfer)}
-                        className="p-2 text-blue-600 hover:bg-blue-50 rounded-lg"
-                        aria-label={`Editar transferencia a ${transfer.contactName}`}
-                        data-testid={`edit-button-${transfer.id}`}
-                      >
-                        <Edit3 className="h-4 w-4" />
-                      </button>
-                      <button
-                        onClick={() => setTransferToCancel(transfer)}
-                        disabled={isCancelling}
-                        className="p-2 text-red-600 hover:bg-red-50 rounded-lg disabled:opacity-50"
-                        aria-label={`Cancelar transferencia a ${transfer.contactName}`}
-                        data-testid={`cancel-button-${transfer.id}`}
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </button>
-                    </div>
+                    {transfer.active && (
+                      <div className="flex flex-col space-y-2 ml-4">
+                        <button
+                          onClick={() => handleEditTransfer(transfer)}
+                          className="p-2 text-blue-600 hover:bg-blue-50 rounded-lg"
+                          aria-label={`Editar transferencia a ${transfer.contactName}`}
+                          data-testid={`edit-button-${transfer.id}`}
+                        >
+                          <Edit3 className="h-4 w-4" />
+                        </button>
+                        <button
+                          onClick={() => setTransferToCancel(transfer)}
+                          disabled={isCancelling}
+                          className="p-2 text-red-600 hover:bg-red-50 rounded-lg disabled:opacity-50"
+                          aria-label={`Cancelar transferencia a ${transfer.contactName}`}
+                          data-testid={`cancel-button-${transfer.id}`}
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </button>
+                      </div>
+                    )}
                   </div>
                 </div>
               )

@@ -2,7 +2,7 @@
 
 import { useState } from "react"
 import { useSelector, useDispatch } from "react-redux"
-import { ChevronRight, ArrowLeft } from "lucide-react"
+import { ChevronRight, ArrowLeft, Calendar } from "lucide-react"
 import type { RootState } from "@/store/store"
 import { setSelectedContact } from "@/store/transferSlice"
 import Link from "next/link"
@@ -12,6 +12,9 @@ export default function Transfer() {
   const [searchTerm, setSearchTerm] = useState("")
   const dispatch = useDispatch()
   const contacts = useSelector((state: RootState) => state.transfer.contacts)
+  const scheduledCount = useSelector((state: RootState) =>
+    state.transfer.scheduledTransfers.filter(transfer => transfer.active).length
+  )
 
   const filteredContacts = contacts.filter(
     (contact) => contact.hasUala === hasUala && contact.name.toLowerCase().includes(searchTerm.toLowerCase()),
@@ -27,6 +30,17 @@ export default function Transfer() {
       </div>
 
       <div className="p-4" data-testid="transfer-content">
+        <Link
+          href="/transfer/scheduled"
+          className="flex items-center gap-3 p-3 mb-4 rounded-lg border text-blue-600"
+          data-testid="transfer-scheduled-link"
+        >
+          <Calendar aria-hidden="true" className="h-5 w-5 shrink-0" />
+          <span className="flex-1 text-sm font-medium">Transferencias programadas</span>
+          <span className="text-sm">{scheduledCount} {scheduledCount === 1 ? "activa" : "activas"}</span>
+          <ChevronRight aria-hidden="true" className="h-4 w-4 shrink-0" />
+        </Link>
+
         {/* Toggle */}
         <div className="flex rounded-lg bg-gray-100 p-1 mb-6" data-testid="contact-type-toggle">
           <button
